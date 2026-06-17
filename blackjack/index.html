@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#063A28">
+  <title>Blackjack 21</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/favicon.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <style>
+    /* ===== Variables de diseño (colores y medidas de la mesa) ===== */
+    :root{
+      --mesa-a:#10543E; --mesa-b:#063A28;
+      --oro:#E3C36B; --oro-osc:#B8923C;
+      --crema:#F3ECD8; --texto:#F4EFE3; --tenue:#A9BBB0;
+      --carta-fondo:#FBFAF5; --rojo:#D23341; --negro:#1B1B1B;
+      --gana:#7BE3A0; --pierde:#FF8585;
+      --panel:#0B3A2A; --linea:rgba(227,195,107,.25);
+      --fuente:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;
+      --ancho-carta:62px;
+      color-scheme:dark;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%}
+    body{font-family:var(--fuente);color:var(--texto);
+      background:radial-gradient(120% 90% at 50% 28%,var(--mesa-a),var(--mesa-b));
+      min-height:100dvh;-webkit-font-smoothing:antialiased;overflow-x:hidden;user-select:none}
+    button{font-family:inherit;color:inherit;cursor:pointer;border:none;background:none}
+    .numero{font-variant-numeric:tabular-nums}
+    .oculto{display:none !important}
+    :focus-visible{outline:2px solid var(--oro);outline-offset:2px}
+
+    .app{max-width:480px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;
+      padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+
+    /* ===== Barra superior ===== */
+    .barra-superior{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .marca{font-weight:800;font-size:21px;letter-spacing:.01em;color:var(--oro)}
+    .lado-derecho{display:flex;align-items:center;gap:10px}
+    .saldo{background:rgba(0,0,0,.28);border:1px solid var(--oro-osc);color:var(--oro);font-weight:800;font-size:15px;padding:7px 14px;border-radius:99px}
+    .engrane{width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.28);border:1px solid var(--oro-osc);font-size:18px;display:grid;place-items:center}
+
+    /* ===== Mesa ===== */
+    .mesa{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:6px 0;position:relative}
+    .mano-crupier,.centro,.mano-jugador,.apuesta-mesa{position:relative;z-index:1}
+    .arco{position:absolute;left:0;right:0;top:24%;display:flex;justify-content:center;pointer-events:none;z-index:0}
+    .arco svg{width:min(420px,94%);height:auto}
+    .apuesta-mesa{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:84px;justify-content:center}
+    .etiqueta-apuesta{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--tenue)}
+    .circulo-apuesta{width:72px;height:72px;border-radius:50%;border:2px dashed rgba(227,195,107,.55);display:grid;place-items:center}
+    .ficha-puesta{width:62px;height:62px;border-radius:50%;background:var(--color-ficha);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;border:3px dashed rgba(255,255,255,.65);box-shadow:0 4px 10px rgba(0,0,0,.45)}
+    .centrar-limpiar{text-align:center;margin-bottom:10px}
+    .etiqueta{font-size:12px;color:var(--tenue);text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px;display:flex;align-items:center;gap:10px}
+    .total{background:rgba(0,0,0,.32);border:1px solid var(--oro-osc);color:var(--oro);font-weight:800;font-size:13px;padding:2px 10px;border-radius:99px;min-width:30px;text-align:center}
+    .total:empty{display:none}
+    .cartas{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;min-height:calc(var(--ancho-carta) * 1.4);align-content:flex-start}
+    .cartas:empty::before,.cartas:empty::after{content:"";width:var(--ancho-carta);height:calc(var(--ancho-carta) * 1.4);border-radius:9px;border:2px dashed rgba(227,195,107,.26)}
+    .cartas.dividida{gap:14px}
+
+    /* manos separadas (split) */
+    .grupo-mano{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border-radius:12px;border:2px solid transparent}
+    .grupo-mano.activa{border-color:var(--oro);box-shadow:0 0 0 3px rgba(227,195,107,.22)}
+    .cartas-grupo{display:flex;gap:8px;flex-wrap:wrap}
+    .pie-mano{font-size:12px;color:var(--tenue);font-weight:700;text-align:center}
+
+    /* ===== Cartas ===== */
+    .carta{width:var(--ancho-carta);height:calc(var(--ancho-carta) * 1.4);border-radius:9px;background:var(--carta-fondo);position:relative;box-shadow:0 5px 12px rgba(0,0,0,.35);flex:none;color:var(--negro)}
+    .carta.roja{color:var(--rojo)}
+    .carta .esquina{position:absolute;font-weight:800;line-height:.95;display:flex;flex-direction:column;align-items:center}
+    .carta .esquina b{font-size:14px}
+    .carta .esquina span{font-size:11px;margin-top:-1px}
+    .carta .esquina.arriba{top:5px;left:6px}
+    .carta .esquina.abajo{bottom:5px;right:6px;transform:rotate(180deg)}
+    .carta .pinta{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;opacity:.95}
+    .carta.reverso{background:linear-gradient(135deg,#2A6B52,#0C3A29)}
+    .carta.reverso::after{content:"";position:absolute;inset:6px;border-radius:6px;border:1px solid rgba(227,195,107,.45);background:repeating-linear-gradient(45deg,rgba(227,195,107,.22) 0 6px,transparent 6px 12px)}
+    @keyframes entrada{from{opacity:0;transform:translateY(-32px) rotate(-7deg)}to{opacity:1;transform:none}}
+    .carta.repartiendo{animation:entrada .35s ease}
+    @keyframes volteo{0%{transform:perspective(400px) rotateY(90deg)}100%{transform:perspective(400px) rotateY(0)}}
+    .carta.volteando{animation:volteo .42s ease}
+
+    /* ===== Mensaje central ===== */
+    .centro{text-align:center;padding:4px 0}
+    .mensaje{font-size:19px;font-weight:800;min-height:26px;letter-spacing:.01em}
+    .mensaje.gana{color:var(--gana)} .mensaje.pierde{color:var(--pierde)} .mensaje.empate{color:var(--texto)}
+
+    /* ===== Controles ===== */
+    .controles{margin-top:10px}
+    .bloque-apuesta{text-align:center;margin-bottom:14px}
+    .titulo-apuesta{font-size:13px;color:var(--tenue);letter-spacing:.04em}
+    .monto-apuesta{font-size:34px;font-weight:800;color:var(--oro)}
+    .enlace-limpiar{display:inline-block;margin-top:4px;color:var(--tenue);font-size:13px;text-decoration:underline}
+    .fila-fichas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+    .ficha{width:58px;height:58px;border-radius:50%;background:var(--color-ficha);color:#fff;font-weight:800;font-size:14px;border:3px dashed rgba(255,255,255,.75);box-shadow:0 4px 9px rgba(0,0,0,.4);transition:transform .12s}
+    .ficha:active{transform:scale(.9)}
+    .acciones{display:flex;gap:10px;flex-wrap:wrap}
+    .boton{flex:1 1 calc(50% - 5px);padding:16px;border-radius:14px;font-weight:800;font-size:16px;transition:transform .12s}
+    .boton:active{transform:scale(.97)}
+    .boton.primario{background:var(--oro);color:#1A140A}
+    .boton.secundario{background:rgba(255,255,255,.08);border:1px solid var(--oro-osc);color:var(--texto)}
+    .boton:disabled{opacity:.4;pointer-events:none}
+    .aviso{text-align:center;color:var(--tenue);font-size:14px;padding:14px;flex-basis:100%}
+
+    /* ===== Menú de ajustes ===== */
+    .fondo-menu{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:24px}
+    .panel{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--oro-osc);border-radius:20px;padding:22px;text-align:center}
+    .panel-titulo{font-size:20px;font-weight:800;color:var(--oro);margin-bottom:12px}
+    .linea-estadisticas{color:var(--tenue);font-size:14px;margin-bottom:18px;line-height:1.5}
+    .subtitulo{font-size:13px;color:var(--tenue);margin-bottom:10px;text-align:left}
+    .fila-colores{display:flex;gap:12px;justify-content:center;margin-bottom:20px}
+    .muestra-color{width:46px;height:46px;border-radius:50%;border:2px solid transparent}
+    .muestra-color.activo{border-color:var(--oro);box-shadow:0 0 0 3px rgba(227,195,107,.3)}
+    .panel .boton{flex-basis:auto;width:100%;margin-top:10px}
+
+    /* ===== Pantalla de inicio (reglas) ===== */
+    .inicio{position:fixed;inset:0;z-index:60;overflow-y:auto;background:radial-gradient(120% 90% at 50% 18%,var(--mesa-a),var(--mesa-b));display:flex;align-items:center;justify-content:center;padding:30px 22px}
+    .inicio-caja{width:100%;max-width:420px;text-align:center}
+    .inicio-logo{font-size:52px;color:var(--oro);line-height:1}
+    .inicio h1{font-size:32px;font-weight:800;margin-top:4px;color:var(--texto)}
+    .inicio-sub{color:var(--tenue);font-size:15px;margin-top:4px;margin-bottom:22px}
+    .reglas{background:rgba(0,0,0,.22);border:1px solid var(--oro-osc);border-radius:18px;padding:20px;text-align:left;margin-bottom:22px}
+    .reglas h2{font-size:17px;color:var(--oro);margin-bottom:12px;text-align:center}
+    .reglas p{font-size:14px;line-height:1.55;margin-bottom:10px}
+    .reglas ol{margin:6px 0 10px 18px;font-size:14px;line-height:1.5}
+    .reglas li{margin-bottom:5px}
+    .reglas b{color:var(--oro)}
+    .inicio .boton{flex-basis:auto;width:100%}
+
+    @media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
+  </style>
+</head>
+<body>
+  <!-- ===== Pantalla de inicio con las reglas ===== -->
+  <div class="inicio" id="pantallaInicio">
+    <div class="inicio-caja">
+      <div class="inicio-logo">♠</div>
+      <h1>Blackjack 21</h1>
+      <p class="inicio-sub">El clásico juego de cartas de casino</p>
+      <div class="reglas">
+        <h2>Cómo se juega</h2>
+        <p><b>Objetivo:</b> acércate lo más posible a <b>21</b> puntos sin pasarte, y supera la mano del crupier.</p>
+        <p><b>Valor de las cartas:</b> del 2 al 10 valen su número; las figuras (J, Q, K) valen 10; el <b>As</b> vale 11 o 1, lo que más te convenga.</p>
+        <p><b>Una mano, paso a paso:</b></p>
+        <ol>
+          <li>Haz tu apuesta con las fichas y pulsa <b>Repartir</b>.</li>
+          <li>Recibes 2 cartas; el crupier recibe 2 (una tapada).</li>
+          <li>Elige: <b>Pedir</b> (otra carta), <b>Plantarse</b> (quedarte), <b>Doblar</b> (duplicas la apuesta y recibes solo una carta) o <b>Separar</b> (si te salen dos cartas iguales, juegas dos manos a la vez).</li>
+          <li>Al plantarte, el crupier descubre su carta y pide hasta llegar a 17.</li>
+        </ol>
+        <p><b>Quién gana:</b> si te pasas de 21, pierdes. Si no, gana quien quede más cerca de 21. Empate = recuperas tu apuesta.</p>
+        <p><b>Pagos:</b> una victoria normal paga 1:1; un <b>Blackjack</b> (21 con tus dos primeras cartas) paga 3:2.</p>
+      </div>
+      <button class="boton primario" id="botonJugar">Jugar ♠</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="barra-superior">
+      <div class="marca">♠ Blackjack</div>
+      <div class="lado-derecho">
+        <div class="saldo numero" id="saldoTexto">$1,000</div>
+        <button class="engrane" id="botonMenu" aria-label="Ajustes">⚙</button>
+      </div>
+    </div>
+
+    <div class="mesa">
+      <div class="arco" aria-hidden="true">
+        <svg viewBox="0 0 400 150">
+          <defs><path id="arcoTexto" d="M40,40 Q200,150 360,40" fill="none"/></defs>
+          <path d="M40,40 Q200,150 360,40" fill="none" stroke="rgba(227,195,107,.5)" stroke-width="2"/>
+          <text font-size="19" font-weight="700" letter-spacing="3" fill="rgba(243,236,216,.8)" text-anchor="middle"><textPath href="#arcoTexto" startOffset="50%">EL BLACKJACK PAGA 3 A 2</textPath></text>
+          <text x="200" y="120" font-size="10.5" letter-spacing="1.5" fill="rgba(243,236,216,.55)" text-anchor="middle">El crupier se planta en todo 17</text>
+        </svg>
+      </div>
+      <div class="mano-crupier">
+        <div class="etiqueta">Crupier <span class="total" id="totalCrupier"></span></div>
+        <div class="cartas" id="cartasCrupier"></div>
+      </div>
+      <div class="centro"><div class="mensaje" id="textoMensaje"></div></div>
+      <div class="mano-jugador">
+        <div class="etiqueta">Tú <span class="total" id="totalJugador"></span></div>
+        <div class="cartas" id="cartasJugador"></div>
+      </div>
+      <div class="apuesta-mesa" id="apuestaMesa"></div>
+    </div>
+
+    <div class="controles" id="zonaControles"></div>
+  </div>
+
+  <div class="fondo-menu oculto" id="fondoMenu">
+    <div class="panel">
+      <div class="panel-titulo">Ajustes</div>
+      <div class="linea-estadisticas" id="textoEstadisticas"></div>
+      <div class="subtitulo">Color de la mesa</div>
+      <div class="fila-colores" id="filaColores"></div>
+      <button class="boton secundario" id="botonReglas">Ver reglas</button>
+      <button class="boton secundario" id="botonReiniciar">Reiniciar fichas</button>
+      <button class="boton primario" id="botonCerrar">Cerrar</button>
+    </div>
+  </div>
+
+  <script>
+  /* ====================================================================
+     BLACKJACK 21 — JavaScript (todo en español, sin librerías)
+     ==================================================================== */
+
+  /* ---- Constantes ---- */
+  const PALOS=['♠','♥','♦','♣'];
+  const RANGOS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+  const FICHAS=[ {valor:5,color:'#C0392B'}, {valor:25,color:'#1E824C'}, {valor:100,color:'#2C3E50'}, {valor:500,color:'#8E44AD'} ];
+  const COLORES_MESA={ esmeralda:{nombre:'Esmeralda',color1:'#10543E',color2:'#063A28'}, azul:{nombre:'Azul',color1:'#173B66',color2:'#0A1F3A'}, burdeos:{nombre:'Burdeos',color1:'#5C2230',color2:'#371320'} };
+  const FICHAS_INICIALES=1000, NUM_BARAJAS=6, MAX_MANOS=4;
+
+  /* ---- Datos guardados ---- */
+  const CLAVE_GUARDADO='blackjack_v1';
+  let saldo=FICHAS_INICIALES, estadisticas={jugadas:0,ganadas:0}, colorMesa='esmeralda';
+  (function cargar(){ try{ const d=JSON.parse(localStorage.getItem(CLAVE_GUARDADO)); if(d){ saldo=d.saldo??FICHAS_INICIALES; estadisticas=d.estadisticas||estadisticas; colorMesa=COLORES_MESA[d.colorMesa]?d.colorMesa:'esmeralda'; } }catch(e){} })();
+  function guardar(){ try{ localStorage.setItem(CLAVE_GUARDADO, JSON.stringify({saldo,estadisticas,colorMesa})); }catch(e){} }
+
+  /* ---- Estado de la partida ----
+     Ahora el jugador puede tener VARIAS manos (al separar un par),
+     por eso usamos un arreglo 'manosJugador'. Cada mano es un objeto:
+       { cartas:[...], apuesta:N, lista:true/false }
+     'manoActiva' indica cuál mano se está jugando. */
+  let manosJugador=[], manoActiva=0, manoCrupier=[], apuesta=0, apuestaAnterior=0, fase='apuesta', cartaOculta=true, ocupado=false;
+  let mensajeActual='', claseMensaje='';
+  function manoActual(){ return manosJugador[manoActiva]; }
+
+  /* ---- La baraja ---- */
+  function crearMazo(cantidad){ const cartas=[]; for(let k=0;k<cantidad;k++) for(const palo of PALOS) for(const rango of RANGOS) cartas.push({rango:rango,palo:palo}); for(let i=cartas.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [cartas[i],cartas[j]]=[cartas[j],cartas[i]]; } return cartas; }
+  function revisarMazo(){ if(mazo.length<60) mazo=crearMazo(NUM_BARAJAS); }
+  function sacarCarta(animar){ const carta=mazo.pop(); if(animar) carta.nueva=true; return carta; }
+  let mazo=crearMazo(NUM_BARAJAS);
+
+  /* ---- Valor de la mano ---- */
+  function valorCarta(carta){ if(carta.rango==='A') return 11; if(carta.rango==='K'||carta.rango==='Q'||carta.rango==='J') return 10; return parseInt(carta.rango,10); }
+  function valorMano(cartas){ let total=0,ases=0; for(const carta of cartas){ total+=valorCarta(carta); if(carta.rango==='A') ases++; } while(total>21&&ases>0){ total-=10; ases--; } return total; }
+  function esBlackjack(cartas){ return cartas.length===2 && valorMano(cartas)===21; }
+  function formatoDinero(n){ return '$'+Math.round(n).toLocaleString('es-MX'); }
+  // Color de la ficha según el monto (la denominación más alta que cabe)
+  function colorFicha(monto){ let c=FICHAS[0].color; for(const f of FICHAS){ if(monto>=f.valor) c=f.color; } return c; }
+  // Dibuja la ficha que colocaste en el círculo de apuesta, con su cantidad
+  function dibujarApuesta(){
+    const zona=document.getElementById('apuestaMesa');
+    const monto = (fase==='apuesta') ? apuesta : manosJugador.reduce((s,h)=>s+h.apuesta,0);
+    if(monto>0) zona.innerHTML='<div class="circulo-apuesta"><div class="ficha-puesta" style="--color-ficha:'+colorFicha(monto)+'">'+formatoDinero(monto)+'</div></div>';
+    else zona.innerHTML='<div class="etiqueta-apuesta">Tu apuesta</div><div class="circulo-apuesta"></div>';
+  }
+
+  /* ---- Crear el HTML de una carta ---- */
+  function crearCarta(carta,bocaAbajo){
+    const elemento=document.createElement('div');
+    if(bocaAbajo){ elemento.className='carta reverso'; }
+    else{ const esRoja=(carta.palo==='♥'||carta.palo==='♦'); elemento.className='carta'+(esRoja?' roja':'');
+      elemento.innerHTML='<span class="esquina arriba"><b>'+carta.rango+'</b><span>'+carta.palo+'</span></span><span class="pinta">'+carta.palo+'</span><span class="esquina abajo"><b>'+carta.rango+'</b><span>'+carta.palo+'</span></span>'; }
+    if(carta.nueva) elemento.classList.add('repartiendo');
+    if(carta.voltear) elemento.classList.add('volteando');
+    return elemento;
+  }
+
+  /* ---- Dibujar todo en pantalla ---- */
+  function dibujar(){
+    document.getElementById('saldoTexto').textContent=formatoDinero(saldo);
+    // crupier
+    const zonaCrupier=document.getElementById('cartasCrupier'); zonaCrupier.innerHTML='';
+    manoCrupier.forEach((carta,i)=>zonaCrupier.appendChild(crearCarta(carta, cartaOculta && i===1)));
+    const totalC=document.getElementById('totalCrupier');
+    if(!manoCrupier.length) totalC.textContent='';
+    else if(cartaOculta) totalC.textContent=valorMano([manoCrupier[0]]);
+    else totalC.textContent=valorMano(manoCrupier);
+    // jugador (una o varias manos)
+    dibujarManosJugador();
+    dibujarApuesta();
+    // mensaje
+    const mensaje=document.getElementById('textoMensaje'); mensaje.textContent=mensajeActual; mensaje.className='mensaje '+claseMensaje;
+    // controles
+    dibujarControles();
+    // limpiar marcas de animación
+    manoCrupier.forEach(c=>{ delete c.nueva; delete c.voltear; });
+    manosJugador.forEach(h=>h.cartas.forEach(c=>{ delete c.nueva; delete c.voltear; }));
+  }
+  function dibujarManosJugador(){
+    const zona=document.getElementById('cartasJugador'); zona.innerHTML='';
+    const totalJ=document.getElementById('totalJugador');
+    if(manosJugador.length<=1){
+      zona.classList.remove('dividida');
+      totalJ.textContent = (manosJugador.length===1 && manosJugador[0].cartas.length) ? valorMano(manosJugador[0].cartas) : '';
+      if(manosJugador.length===1) manosJugador[0].cartas.forEach(c=>zona.appendChild(crearCarta(c,false)));
+    } else {
+      zona.classList.add('dividida');
+      totalJ.textContent='';   // cada mano muestra su propio total
+      manosJugador.forEach((h,idx)=>{
+        const grupo=document.createElement('div');
+        grupo.className='grupo-mano'+(idx===manoActiva && fase==='jugador' ? ' activa':'');
+        const cont=document.createElement('div'); cont.className='cartas-grupo';
+        h.cartas.forEach(c=>cont.appendChild(crearCarta(c,false)));
+        grupo.appendChild(cont);
+        const pie=document.createElement('div'); pie.className='pie-mano';
+        pie.textContent=valorMano(h.cartas)+'  ·  '+formatoDinero(h.apuesta);
+        grupo.appendChild(pie);
+        zona.appendChild(grupo);
+      });
+    }
+  }
+  function dibujarControles(){
+    const zona=document.getElementById('zonaControles'); zona.innerHTML='';
+    if(fase==='apuesta'){
+      if(saldo<=0){
+        zona.innerHTML='<div class="aviso">Te quedaste sin fichas.</div><div class="acciones"><button class="boton primario" id="botonRecargar">Recargar '+formatoDinero(FICHAS_INICIALES)+'</button></div>';
+        zona.querySelector('#botonRecargar').addEventListener('click',()=>{ saldo=FICHAS_INICIALES; guardar(); dibujar(); });
+        return;
+      }
+      let botonesFichas=FICHAS.map(f=>'<button class="ficha" style="--color-ficha:'+f.color+'" data-valor="'+f.valor+'">'+f.valor+'</button>').join('');
+      zona.innerHTML='<div class="fila-fichas">'+botonesFichas+'</div>'
+        +(apuesta>0?'<div class="centrar-limpiar"><button class="enlace-limpiar" id="botonLimpiar">limpiar apuesta</button></div>':'')
+        +'<div class="acciones"><button class="boton primario" id="botonRepartir"'+(apuesta<=0?' disabled':'')+'>Repartir</button></div>';
+      zona.querySelectorAll('.ficha').forEach(boton=>boton.addEventListener('click',()=>{ apuesta=Math.min(saldo,apuesta+parseInt(boton.dataset.valor,10)); dibujar(); }));
+      if(apuesta>0) zona.querySelector('#botonLimpiar').addEventListener('click',()=>{ apuesta=0; dibujar(); });
+      zona.querySelector('#botonRepartir').addEventListener('click', repartir);
+    }
+    else if(fase==='jugador'){
+      const h=manoActual();
+      const puedeDoblar = h.cartas.length===2 && saldo>=h.apuesta;
+      const puedeSeparar = sePuedeSeparar(h);
+      let botones='<button class="boton primario" id="botonPedir">Pedir</button><button class="boton secundario" id="botonPlantarse">Plantarse</button>';
+      if(puedeDoblar) botones+='<button class="boton secundario" id="botonDoblar">Doblar</button>';
+      if(puedeSeparar) botones+='<button class="boton secundario" id="botonSeparar">Separar</button>';
+      zona.innerHTML='<div class="acciones">'+botones+'</div>';
+      zona.querySelector('#botonPedir').addEventListener('click', pedir);
+      zona.querySelector('#botonPlantarse').addEventListener('click', plantarse);
+      if(puedeDoblar) zona.querySelector('#botonDoblar').addEventListener('click', doblar);
+      if(puedeSeparar) zona.querySelector('#botonSeparar').addEventListener('click', separar);
+      if(ocupado) zona.querySelectorAll('.boton').forEach(boton=>boton.disabled=true);
+    }
+    else if(fase==='crupier'){
+      zona.innerHTML='<div class="aviso">El crupier juega…</div>';
+    }
+    else if(fase==='resultado'){
+      zona.innerHTML='<div class="acciones"><button class="boton primario" id="botonNueva">Nueva mano</button></div>';
+      zona.querySelector('#botonNueva').addEventListener('click', nuevaMano);
+    }
+  }
+  function ponerMensaje(texto,clase){ mensajeActual=texto; claseMensaje=clase||''; }
+
+  /* ---- Repartir ---- */
+  function repartir(){
+    if(fase!=='apuesta'||apuesta<=0||apuesta>saldo) return;
+    saldo-=apuesta; apuestaAnterior=apuesta; guardar();
+    revisarMazo();
+    manoCrupier=[]; cartaOculta=true; ponerMensaje('');
+    manosJugador=[{cartas:[], apuesta:apuesta, lista:false}];   // una sola mano para empezar
+    manoActiva=0;
+    manosJugador[0].cartas.push(sacarCarta(true)); manoCrupier.push(sacarCarta(true));
+    manosJugador[0].cartas.push(sacarCarta(true)); manoCrupier.push(sacarCarta(true));
+    fase='jugador'; ocupado=true; dibujar();
+    const jugadorBJ=esBlackjack(manosJugador[0].cartas), crupierBJ=esBlackjack(manoCrupier);
+    if(jugadorBJ||crupierBJ){ setTimeout(()=>{ cartaOculta=false; if(manoCrupier[1]) manoCrupier[1].voltear=true; resolver(true,jugadorBJ,crupierBJ); }, 650); }
+    else { ocupado=false; setTimeout(dibujar,360); }
+  }
+
+  /* ---- Acciones del jugador (operan sobre la mano activa) ---- */
+  function pedir(){
+    if(fase!=='jugador'||ocupado) return;
+    const h=manoActual();
+    h.cartas.push(sacarCarta(true)); dibujar();
+    if(valorMano(h.cartas)>=21){ h.lista=true; ocupado=true; setTimeout(avanzarMano,500); }   // 21 o pasado: termina la mano
+  }
+  function plantarse(){ if(fase!=='jugador'||ocupado) return; manoActual().lista=true; ocupado=true; setTimeout(avanzarMano,150); }
+  function doblar(){
+    if(fase!=='jugador'||ocupado) return;
+    const h=manoActual();
+    if(h.cartas.length!==2 || saldo<h.apuesta) return;
+    saldo-=h.apuesta; h.apuesta*=2; guardar();
+    h.cartas.push(sacarCarta(true)); h.lista=true; ocupado=true; dibujar();
+    setTimeout(avanzarMano,600);
+  }
+  function sePuedeSeparar(h){
+    return h.cartas.length===2 && h.cartas[0].rango===h.cartas[1].rango && saldo>=h.apuesta && manosJugador.length<MAX_MANOS;
+  }
+  function separar(){
+    if(fase!=='jugador'||ocupado) return;
+    const h=manoActual();
+    if(!sePuedeSeparar(h)) return;
+    saldo-=h.apuesta; guardar();                          // segunda apuesta, igual a la primera
+    const sonAses=(h.cartas[0].rango==='A');
+    const cartaMovida=h.cartas.pop();                     // la 2ª carta forma la nueva mano
+    const nueva={cartas:[cartaMovida], apuesta:h.apuesta, lista:false};
+    manosJugador.splice(manoActiva+1,0,nueva);
+    h.cartas.push(sacarCarta(true));                      // una carta nueva a cada mano
+    nueva.cartas.push(sacarCarta(true));
+    ocupado=true;
+    if(sonAses){ h.lista=true; nueva.lista=true; dibujar(); setTimeout(avanzarMano,700); }  // los Ases reciben solo 1 carta
+    else { dibujar(); setTimeout(()=>{ ocupado=false; dibujar(); },380); }
+  }
+  function avanzarMano(){
+    manoActiva++;
+    while(manoActiva<manosJugador.length && manosJugador[manoActiva].lista) manoActiva++;
+    if(manoActiva>=manosJugador.length){ turnoCrupier(); }     // ya no quedan manos: juega el crupier
+    else { ocupado=false; dibujar(); }                         // sigue la siguiente mano
+  }
+
+  /* ---- El crupier juega solo ---- */
+  function turnoCrupier(){ fase='crupier'; ocupado=true; cartaOculta=false; if(manoCrupier[1]) manoCrupier[1].voltear=true; dibujar(); setTimeout(pasoCrupier,800); }
+  function pasoCrupier(){ if(valorMano(manoCrupier)<17){ manoCrupier.push(sacarCarta(true)); dibujar(); setTimeout(pasoCrupier,800); } else { resolver(false); } }
+
+  /* ---- Resolver: comparar cada mano con el crupier y pagar ---- */
+  function resolver(natural,jugadorBJ,crupierBJ){
+    cartaOculta=false;
+    const valorC=valorMano(manoCrupier);
+    let totalApostado=0, totalPago=0, ganadasRonda=0;
+    manosJugador.forEach(h=>{
+      totalApostado+=h.apuesta;
+      const valorJ=valorMano(h.cartas);
+      let pago=0, gano=false;
+      if(natural){                                  // solo hay una mano en este caso
+        if(jugadorBJ&&crupierBJ){ pago=h.apuesta; }
+        else if(jugadorBJ){ pago=Math.round(h.apuesta*2.5); gano=true; }
+        else { pago=0; }
+      } else {
+        if(valorJ>21){ pago=0; }
+        else if(valorC>21){ pago=h.apuesta*2; gano=true; }
+        else if(valorJ>valorC){ pago=h.apuesta*2; gano=true; }
+        else if(valorJ<valorC){ pago=0; }
+        else { pago=h.apuesta; }
+      }
+      totalPago+=pago;
+      if(gano) ganadasRonda++;
+    });
+    saldo+=totalPago;
+    estadisticas.jugadas+=manosJugador.length;
+    estadisticas.ganadas+=ganadasRonda;
+    guardar();
+    const neto=totalPago-totalApostado;
+    if(natural && jugadorBJ && !crupierBJ){ ponerMensaje('🃏 ¡Blackjack!  +'+formatoDinero(neto),'gana'); }
+    else if(neto>0){ ponerMensaje('✓ ¡Ganaste!  +'+formatoDinero(neto),'gana'); }
+    else if(neto<0){ ponerMensaje('✗ Perdiste  −'+formatoDinero(-neto),'pierde'); }
+    else { ponerMensaje('= Empate','empate'); }
+    fase='resultado'; ocupado=false; dibujar();
+  }
+  function nuevaMano(){ manosJugador=[]; manoActiva=0; manoCrupier=[]; cartaOculta=true; fase='apuesta'; ponerMensaje(''); apuesta=Math.min(apuestaAnterior||0,saldo); dibujar(); }
+
+  /* ---- Menú: color de la mesa, reglas y reinicio ---- */
+  function aplicarColorMesa(id){ const m=COLORES_MESA[id]||COLORES_MESA.esmeralda, raiz=document.documentElement.style; raiz.setProperty('--mesa-a',m.color1); raiz.setProperty('--mesa-b',m.color2); const meta=document.querySelector('meta[name=theme-color]'); if(meta) meta.content=m.color2; }
+  function dibujarColoresMesa(){ const fila=document.getElementById('filaColores'); fila.innerHTML='';
+    Object.keys(COLORES_MESA).forEach(id=>{ const m=COLORES_MESA[id]; const boton=document.createElement('button'); boton.className='muestra-color'+(colorMesa===id?' activo':''); boton.style.background='radial-gradient(circle at 40% 35%,'+m.color1+','+m.color2+')'; boton.title=m.nombre; boton.setAttribute('aria-label',m.nombre);
+      boton.addEventListener('click',()=>{ colorMesa=id; guardar(); aplicarColorMesa(id); dibujarColoresMesa(); }); fila.appendChild(boton); });
+  }
+  function abrirMenu(){ const j=estadisticas.jugadas, g=estadisticas.ganadas; const porcentaje=j?Math.round(g/j*100):0;
+    document.getElementById('textoEstadisticas').innerHTML='Manos jugadas: <b>'+j+'</b><br>Ganadas: <b>'+g+'</b> ('+porcentaje+'%)';
+    dibujarColoresMesa(); document.getElementById('fondoMenu').classList.remove('oculto');
+  }
+  document.getElementById('botonMenu').addEventListener('click', abrirMenu);
+  document.getElementById('botonCerrar').addEventListener('click', ()=>document.getElementById('fondoMenu').classList.add('oculto'));
+  document.getElementById('fondoMenu').addEventListener('click', e=>{ if(e.target.id==='fondoMenu') document.getElementById('fondoMenu').classList.add('oculto'); });
+  document.getElementById('botonReiniciar').addEventListener('click', ()=>{ saldo=FICHAS_INICIALES; estadisticas={jugadas:0,ganadas:0}; apuesta=0; apuestaAnterior=0; guardar(); document.getElementById('fondoMenu').classList.add('oculto'); nuevaMano(); });
+  // Ver reglas otra vez (desde el menú)
+  document.getElementById('botonReglas').addEventListener('click', ()=>{ document.getElementById('fondoMenu').classList.add('oculto'); document.getElementById('pantallaInicio').classList.remove('oculto'); });
+  // Botón "Jugar" de la pantalla de inicio
+  document.getElementById('botonJugar').addEventListener('click', ()=>document.getElementById('pantallaInicio').classList.add('oculto'));
+
+  /* ---- Arranque ---- */
+  aplicarColorMesa(colorMesa);
+  if('serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('service-worker.js').catch(()=>{})); }
+  ponerMensaje('Haz tu apuesta para empezar','');
+  dibujar();
+  </script>
+</body>
+</html>
